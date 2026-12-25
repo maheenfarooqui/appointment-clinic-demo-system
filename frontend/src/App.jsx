@@ -87,22 +87,17 @@ function WhatsAppButton() {
 
 function App() {
   const [user, setUser] = useState(null);
-  const [booting, setBooting] = useState(true);
   const [authNotice, setAuthNotice] = useState("");
   const [authMode, setAuthMode] = useState(null);
 
   useEffect(() => {
     let active = true;
     api.me()
+      // Don't overwrite a user who signed in while this check was still running.
       .then(({ user: currentUser }) => {
-        if (active) setUser(currentUser);
+        if (active) setUser((existing) => existing ?? currentUser);
       })
-      .catch(() => {
-        if (active) setUser(null);
-      })
-      .finally(() => {
-        if (active) setBooting(false);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -117,9 +112,8 @@ function App() {
     setUser(null);
   }
 
-  if (booting) {
-    return <div className="boot-screen"><span className="loader" /><p>Getting your clinic ready...</p></div>;
-  }
+  // Show the public landing page right away instead of a blank loader while
+  // the session check waits for the API (which can take seconds on a cold start).
   if (!user) {
     if (!authMode) return <><LandingPage onAuth={setAuthMode} /><WhatsAppButton /></>;
     return (
