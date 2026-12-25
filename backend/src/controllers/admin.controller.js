@@ -33,6 +33,8 @@ export async function createDoctor(req, res) {
       typeof specialization !== "string" ||
       !specialization.trim() ||
       experience === undefined ||
+      experience === null ||
+      String(experience).trim() === "" ||
       !Number.isFinite(Number(experience)) ||
       Number(experience) < 0
     ) {

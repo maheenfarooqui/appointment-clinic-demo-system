@@ -974,8 +974,36 @@ function DoctorForm({ onSubmit, onCancel }) {
   );
 }
 
+// Must match the backend rules: 30-minute slots, 09:00–17:00.
+const CLINIC_SLOTS = Array.from({ length: 16 }, (_, i) => {
+  const minutes = 9 * 60 + i * 30;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+});
+
+function localDateString(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatSlot(slot) {
+  const [h, m] = slot.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
 function BookingModal({ doctor, onClose, onSubmit }) {
   const [form, setForm] = useState({ appointmentDate: "", appointmentTime: "", reason: "" });
+  const [{ today, maxDate, nowMinutes }] = useState(() => {
+    const now = new Date();
+    return {
+      today: localDateString(now),
+      maxDate: localDateString(new Date(now.getTime() + 89 * 864e5)),
+      nowMinutes: now.getHours() * 60 + now.getMinutes(),
+    };
+  });
+  const availableSlots = CLINIC_SLOTS.filter((slot) => {
+    if (form.appointmentDate !== today) return true;
+    const [h, m] = slot.split(":").map(Number);
+    return h * 60 + m > nowMinutes;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event) {
@@ -999,8 +1027,11 @@ function BookingModal({ doctor, onClose, onSubmit }) {
         <p className="modal-specialty">{doctor.specialization} <span>·</span> {doctor.experience || 0} years experience</p>
         <form className="booking-form" onSubmit={submit}>
           <div className="booking-fields">
-            <label className="field"><span>Preferred date</span><input type="date" min={new Date().toISOString().slice(0, 10)} value={form.appointmentDate} onChange={(event) => setForm({ ...form, appointmentDate: event.target.value })} required /></label>
-            <label className="field"><span>Preferred time</span><input type="time" value={form.appointmentTime} onChange={(event) => setForm({ ...form, appointmentTime: event.target.value })} required /></label>
+            <label className="field"><span>Preferred date</span><input type="date" min={today} max={maxDate} value={form.appointmentDate} onChange={(event) => setForm({ ...form, appointmentDate: event.target.value, appointmentTime: "" })} required /></label>
+            <label className="field"><span>Preferred time</span><select value={form.appointmentTime} onChange={(event) => setForm({ ...form, appointmentTime: event.target.value })} disabled={!form.appointmentDate} required>
+              <option value="">{!form.appointmentDate ? "Pick a date first" : availableSlots.length ? "Choose a slot" : "No slots left today"}</option>
+              {availableSlots.map((slot) => <option key={slot} value={slot}>{formatSlot(slot)}</option>)}
+            </select></label>
           </div>
           <label className="field"><span>What would you like help with?</span><textarea rows="3" maxLength="1000" placeholder="A short note for your doctor..." value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} required /></label>
           {error && <div className="form-error" role="alert">{error}</div>}

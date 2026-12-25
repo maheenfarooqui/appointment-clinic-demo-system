@@ -7,7 +7,8 @@ import userModel from "../src/models/user.model.js";
 dotenv.config();
 
 async function seedAdmin() {
-  const { ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+  const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+  const ADMIN_NAME = process.env.ADMIN_NAME || "Admin";
   if (
     !ADMIN_NAME?.trim() ||
     !ADMIN_EMAIL?.trim() ||

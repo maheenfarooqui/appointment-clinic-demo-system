@@ -2,6 +2,27 @@ import mongoose from "mongoose";
 import appointmentModel from "../models/appointment.model.js";
 import userModel from "../models/user.model.js";
 
+// Clinic slot rules: 30-minute slots from 09:00 to 17:00 (last slot 16:30), Pakistan time.
+const SLOT_MINUTES = 30;
+const CLINIC_OPEN = "09:00";
+const CLINIC_CLOSE = "17:00";
+const CLINIC_UTC_OFFSET = process.env.CLINIC_UTC_OFFSET || "+05:00";
+const MAX_DAYS_AHEAD = 90;
+
+function toMinutes(time) {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function isValidSlot(time) {
+  const minutes = toMinutes(time);
+  return (
+    minutes % SLOT_MINUTES === 0 &&
+    minutes >= toMinutes(CLINIC_OPEN) &&
+    minutes + SLOT_MINUTES <= toMinutes(CLINIC_CLOSE)
+  );
+}
+
 function validDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return null;
@@ -29,6 +50,37 @@ export async function createAppointment(req, res) {
       return res.status(400).json({
         success: false,
         message: "A valid doctor, date, time (HH:mm), and reason are required.",
+      });
+    }
+
+    if (!isValidSlot(appointmentTime)) {
+      return res.status(400).json({
+        success: false,
+        message: `Please choose a ${SLOT_MINUTES}-minute slot between ${CLINIC_OPEN} and ${CLINIC_CLOSE}.`,
+      });
+    }
+
+    const slotStart = new Date(`${appointmentDate}T${appointmentTime}:00${CLINIC_UTC_OFFSET}`);
+    if (slotStart.getTime() <= Date.now()) {
+      return res.status(400).json({ success: false, message: "You cannot book a slot in the past." });
+    }
+    if (slotStart.getTime() > Date.now() + MAX_DAYS_AHEAD * 864e5) {
+      return res.status(400).json({
+        success: false,
+        message: `Appointments can be booked up to ${MAX_DAYS_AHEAD} days ahead.`,
+      });
+    }
+
+    const patientBusy = await appointmentModel.exists({
+      patient: req.user.id,
+      appointmentDate: date,
+      appointmentTime,
+      status: { $in: ["pending", "approved"] },
+    });
+    if (patientBusy) {
+      return res.status(409).json({
+        success: false,
+        message: "You already have an appointment at that date and time.",
       });
     }
 
